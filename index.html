@@ -573,12 +573,12 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
 }
 
 /* 그림 칸 */
-#picPanel{grid-area:pic;display:grid;place-items:center;background:transparent}
+#picPanel{grid-area:pic;position:relative;background:transparent}
 #picPanel[hidden]{display:none!important}
-#funPic{width:100%;height:100%;object-fit:var(--picFit,contain);display:block}
+#funPic{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--picFit,contain);display:block}
 #funPic:not([src]){display:none}
-#picEmpty{font-size:13px;color:#636366;text-align:center;padding:10px}
-#funPic[src] + #picEmpty{display:none}
+#picEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#8e8e93;text-align:center;padding:10px}
+#picPanel.has-pic #picEmpty{display:none}
 /* 글자 색 */
 #clockPanel.tint, #clockPanel.tint #clockTime, #clockPanel.tint #clockAmPm{color:var(--colC)!important}
 #clockPanel.tint #clockDate{color:var(--colC)!important;opacity:.75}
@@ -946,7 +946,7 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
    여기에 키를 적어두면 어떤 기기에서 열어도 바로 동작합니다.
    (설정 화면에서 입력한 값이 있으면 그 값이 우선합니다)
    ════════════════════════════════════════════════════════════ */
-const APP_VERSION = '12-01 v19'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
+const APP_VERSION = '12-01 v20'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
 const DEFAULT_CONFIG = {
   navMode: 'track',      // track: 내 위치 지도(위젯용) | app: 네이버 지도 앱 실행 버튼 | builtin: 내장 내비
   lite: false,           // 가벼운 화면: 흐림/애니메이션 효과 끄기 (구형 기기용)
@@ -3114,14 +3114,24 @@ const FunPic = {
   url: null, loaded: false,
   db() { return new Promise((ok, no) => { const r = indexedDB.open('carplay', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
   async get() { const d = await this.db(); return new Promise(ok => { const q = d.transaction('files').objectStore('files').get('funPic'); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
-  async put(blob) { const d = await this.db(); return new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(blob, 'funPic'); t.oncomplete = ok; t.onerror = () => no(t.error); }); },
+  // 아이폰 Safari는 저장한 Blob을 다시 열 때 비는 경우가 있어서 바이트(ArrayBuffer)로 저장
+  async put(file) {
+    const buf = await file.arrayBuffer(), d = await this.db();
+    return new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put({ buf, type: file.type || 'image/gif' }, 'funPic'); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error || new Error('저장 공간 부족')); });
+  },
   async load(force) {
     if (this.loaded && !force) return; this.loaded = true;
-    try { const b = await this.get(); this.show(b); } catch (e) { console.warn('pic', e); }
+    try {
+      const v = await this.get();
+      this.show(v ? (v instanceof Blob ? v : new Blob([v.buf], { type: v.type })) : null);
+    } catch (e) { console.warn('pic', e); $('#picEmpty').textContent = '그림을 불러오지 못했어요: ' + e.message; }
   },
   show(b) {
     if (this.url) URL.revokeObjectURL(this.url); this.url = null;
-    const img = $('#funPic');
+    const img = $('#funPic'), P = $('#picPanel');
+    img.onload = () => P.classList.add('has-pic');
+    img.onerror = () => { P.classList.remove('has-pic'); $('#picEmpty').textContent = '이 그림을 표시하지 못했어요. 다른 파일로 다시 골라주세요.'; };
+    P.classList.remove('has-pic'); $('#picEmpty').textContent = b ? '그림 불러오는 중…' : '설정에서 그림(GIF·PNG·JPG)을 골라주세요';
     if (b) { this.url = URL.createObjectURL(b); img.src = this.url; } else img.removeAttribute('src');
   },
   async del() { try { const d = await this.db(); d.transaction('files', 'readwrite').objectStore('files').delete('funPic'); } catch {} this.show(null); toast('그림을 지웠어요'); }
@@ -3132,9 +3142,9 @@ function pickFunPic() {
     const f = inp.files?.[0]; if (!f) return;
     if (f.size > 25e6) { toast('25MB 이하 그림만 넣을 수 있어요'); return; }
     try {
-      await FunPic.put(f); FunPic.show(f);
+      await FunPic.put(f); FunPic.loaded = false; await FunPic.load(true);
       if (!CFG.funPic) setCfg('funPic', true);
-      renderSettingsControls(); toast('🖼️ 그림을 넣었어요');
+      renderSettingsControls(); toast(`🖼️ 그림을 넣었어요 (${(f.size / 1e6).toFixed(1)}MB${f.type ? ' · ' + f.type.replace('image/', '') : ''})`);
     } catch (e) { toast('그림을 저장하지 못했어요: ' + e.message); }
   };
   inp.click();
