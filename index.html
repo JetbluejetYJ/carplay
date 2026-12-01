@@ -573,10 +573,13 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
 }
 
 /* 그림 칸 */
-#picPanel{grid-area:pic;position:relative;background:transparent}
+#picPanel{grid-area:pic;position:relative;background:transparent;display:flex;gap:var(--gap)}
 #picPanel[hidden]{display:none!important}
-#funPic{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--picFit,contain);display:block}
-#funPic:not([src]){display:none}
+.pic-slot{position:relative;flex:1;min-width:0;border-radius:var(--r);overflow:hidden;display:none}
+.pic-slot.on{display:block}
+.pic-slot img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pic-main{object-fit:contain;transform-origin:50% 50%;will-change:transform}
+.pic-slot{touch-action:none;cursor:grab}
 #picEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#8e8e93;text-align:center;padding:10px}
 #picPanel.has-pic #picEmpty{display:none}
 /* 글자 색 */
@@ -745,7 +748,11 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
   </section>
 
   <!-- ══════════ 그림 칸 ══════════ -->
-  <section id="picPanel" class="panel" hidden><img id="funPic" alt=""><div id="picEmpty">설정에서 그림(GIF·PNG·JPG)을 골라주세요</div></section>
+  <section id="picPanel" class="panel" hidden>
+    <div class="pic-slot" data-s="0"><img class="pic-main" alt="" draggable="false"></div>
+    <div class="pic-slot" data-s="1"><img class="pic-main" alt="" draggable="false"></div>
+    <div id="picEmpty">설정에서 그림(GIF·PNG·JPG)을 골라주세요</div>
+  </section>
 
   <!-- ══════════ 날씨 ══════════ -->
   <section id="weatherPanel" class="panel">
@@ -839,10 +846,15 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
       <div class="grp-title">그림 칸 (맨 아래)</div>
       <div class="grp">
         <label class="row"><span>그림 칸 보이기<small>세로 화면에서 맨 아래에 나와요</small></span><input type="checkbox" class="ios-toggle" data-key="funPic"></label>
-        <button class="row link" id="picPick">그림 고르기 (GIF·PNG·JPG·움짤)</button>
-        <div class="row"><span>맞춤</span><div class="seg" data-key="picFit"><button data-v="contain">전체 보이기</button><button data-v="cover">꽉 채우기</button></div></div>
+        <button class="row link" data-pick="0">왼쪽 그림 고르기 (GIF·PNG·JPG)</button>
+        <button class="row link" data-pick="1">오른쪽 그림 고르기 (선택)</button>
+        <div class="row rng-row"><span>왼쪽 확대</span><input type="range" class="ios-range" data-key="picZ0" min="50" max="300" step="5"><b class="rng-v" data-for="picZ0"></b></div>
+        <div class="row rng-row"><span>오른쪽 확대</span><input type="range" class="ios-range" data-key="picZ1" min="50" max="300" step="5"><b class="rng-v" data-for="picZ1"></b></div>
+        <div class="row" style="font-size:13px;color:#8e8e93;line-height:1.45">100% = 그림 전체가 보이는 크기. 키우면 확대돼요. 확대한 뒤 대시보드에서 그림을 손가락으로 끌면 보이는 위치를 옮길 수 있어요.</div>
+        <button class="row link" id="picResetPos">그림 위치·확대 처음대로</button>
         <div class="row rng-row"><span>높이</span><input type="range" class="ios-range" data-key="szPic" min="6" max="40" step="1"><b class="rng-v" data-for="szPic"></b></div>
-        <button class="row link danger" id="picDel" style="color:#ff453a">그림 지우기</button>
+        <button class="row link" data-del="0" style="color:#ff453a">왼쪽 그림 지우기</button>
+        <button class="row link" data-del="1" style="color:#ff453a">오른쪽 그림 지우기</button>
       </div>
 
       <div class="grp-title">글자 크기</div>
@@ -946,7 +958,7 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
    여기에 키를 적어두면 어떤 기기에서 열어도 바로 동작합니다.
    (설정 화면에서 입력한 값이 있으면 그 값이 우선합니다)
    ════════════════════════════════════════════════════════════ */
-const APP_VERSION = '12-01 v20'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
+const APP_VERSION = '12-01 v22'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
 const DEFAULT_CONFIG = {
   navMode: 'track',      // track: 내 위치 지도(위젯용) | app: 네이버 지도 앱 실행 버튼 | builtin: 내장 내비
   lite: false,           // 가벼운 화면: 흐림/애니메이션 효과 끄기 (구형 기기용)
@@ -966,7 +978,8 @@ const DEFAULT_CONFIG = {
   tilesPos: 'top',       // 지도 끌 때 세 칸 위치: top | bottom
   colClock: '', colSpeed: '', colWeather: '', // 글자 색 ('' = 기본)
   funPic: false,         // 맨 아래 그림 칸
-  picFit: 'contain',     // contain(전체 보이기) | cover(꽉 채우기)
+  picZ0: 100, picZ1: 100, // 그림 확대(%) 100 = 전체 보이기
+  picP0: '0,0', picP1: '0,0', // 그림 위치 이동(칸 크기 대비 %)
   szPic: 18,             // 그림 칸 높이(%)
   destSearch: false,     // 🚩 화면에서 목적지 검색 (기본 꺼짐: 검색은 네이버 지도에서)
   posLead: 1,            // 위치 예측(초): GPS·CarPlay 지연만큼 앞으로 당겨서 표시     // 지나온 길 저장 (목적지 화면, 최대 10개)       // GPS 튐 보정 (멈춰 있을 때 위치 고정, 튀는 점 버리기)          // 날씨 배경 움직이기 // 칸 비율 '직접' (%)
@@ -3079,7 +3092,7 @@ function applyDisplay() {
   [['clockPanel', '--colC', 'colClock'], ['navPanel', '--colS', 'colSpeed'], ['weatherPanel', '--colW', 'colWeather']].forEach(([id, v, k]) => {
     const el = document.getElementById(id); el.classList.toggle('tint', !!CFG[k]); el.style.setProperty(v, CFG[k] || 'inherit');
   });
-  $('#picPanel').hidden = !CFG.funPic; $('#picPanel').style.setProperty('--picFit', CFG.picFit);
+  $('#picPanel').hidden = !CFG.funPic; applyPicTransform();
   if (CFG.funPic) FunPic.load();
   applyGrid();
 }
@@ -3111,40 +3124,66 @@ function applyGrid() {
 addEventListener('resize', () => applyGrid());
 /* 그림 칸: GIF도 그대로 (기기 안에만 저장, 업로드 안 함) */
 const FunPic = {
-  url: null, loaded: false,
+  urls: [null, null], loaded: false, KEYS: ['funPic', 'funPic2'],
   db() { return new Promise((ok, no) => { const r = indexedDB.open('carplay', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
-  async get() { const d = await this.db(); return new Promise(ok => { const q = d.transaction('files').objectStore('files').get('funPic'); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
+  async get(k) { const d = await this.db(); return new Promise(ok => { const q = d.transaction('files').objectStore('files').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
   // 아이폰 Safari는 저장한 Blob을 다시 열 때 비는 경우가 있어서 바이트(ArrayBuffer)로 저장
-  async put(file) {
+  async put(i, file) {
     const buf = await file.arrayBuffer(), d = await this.db();
-    return new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put({ buf, type: file.type || 'image/gif' }, 'funPic'); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error || new Error('저장 공간 부족')); });
+    return new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put({ buf, type: file.type || 'image/gif' }, this.KEYS[i]); t.oncomplete = ok; t.onerror = () => no(t.error); t.onabort = () => no(t.error || new Error('저장 공간 부족')); });
   },
   async load(force) {
     if (this.loaded && !force) return; this.loaded = true;
-    try {
-      const v = await this.get();
-      this.show(v ? (v instanceof Blob ? v : new Blob([v.buf], { type: v.type })) : null);
-    } catch (e) { console.warn('pic', e); $('#picEmpty').textContent = '그림을 불러오지 못했어요: ' + e.message; }
+    for (let i = 0; i < 2; i++) {
+      try { const v = await this.get(this.KEYS[i]); this.show(i, v ? (v instanceof Blob ? v : new Blob([v.buf], { type: v.type })) : null); }
+      catch (e) { console.warn('pic', e); $('#picEmpty').textContent = '그림을 불러오지 못했어요: ' + e.message; }
+    }
   },
-  show(b) {
-    if (this.url) URL.revokeObjectURL(this.url); this.url = null;
-    const img = $('#funPic'), P = $('#picPanel');
-    img.onload = () => P.classList.add('has-pic');
-    img.onerror = () => { P.classList.remove('has-pic'); $('#picEmpty').textContent = '이 그림을 표시하지 못했어요. 다른 파일로 다시 골라주세요.'; };
-    P.classList.remove('has-pic'); $('#picEmpty').textContent = b ? '그림 불러오는 중…' : '설정에서 그림(GIF·PNG·JPG)을 골라주세요';
-    if (b) { this.url = URL.createObjectURL(b); img.src = this.url; } else img.removeAttribute('src');
+  show(i, b) {
+    if (this.urls[i]) URL.revokeObjectURL(this.urls[i]); this.urls[i] = null;
+    const slot = document.querySelector(`.pic-slot[data-s="${i}"]`), main = slot.querySelector('.pic-main'), P = $('#picPanel');
+    const sync = () => P.classList.toggle('has-pic', !!document.querySelector('.pic-slot.on'));
+    main.onload = () => { slot.classList.add('on'); sync(); };
+    main.onerror = () => { slot.classList.remove('on'); sync(); $('#picEmpty').textContent = '이 그림을 표시하지 못했어요. 다른 파일로 다시 골라주세요.'; };
+    if (b) { this.urls[i] = URL.createObjectURL(b); main.src = this.urls[i]; }
+    else { main.removeAttribute('src'); slot.classList.remove('on'); $('#picEmpty').textContent = '설정에서 그림(GIF·PNG·JPG)을 골라주세요'; }
+    sync();
   },
-  async del() { try { const d = await this.db(); d.transaction('files', 'readwrite').objectStore('files').delete('funPic'); } catch {} this.show(null); toast('그림을 지웠어요'); }
+  async del(i) { try { const d = await this.db(); d.transaction('files', 'readwrite').objectStore('files').delete(this.KEYS[i]); } catch {} this.show(i, null); toast((i ? '오른쪽' : '왼쪽') + ' 그림을 지웠어요'); }
 };
-function pickFunPic() {
+/* 그림 확대·이동 */
+function applyPicTransform(i0, live) {
+  [0, 1].forEach(i => {
+    if (i0 != null && i !== i0) return;
+    const img = document.querySelector(`.pic-slot[data-s="${i}"] .pic-main`); if (!img) return;
+    const z = (live?.z ?? +CFG['picZ' + i] ?? 100) / 100, [x, y] = (live?.p ?? CFG['picP' + i] ?? '0,0').split(',').map(Number);
+    img.style.transform = `translate(${x || 0}%, ${y || 0}%) scale(${z || 1})`;
+  });
+}
+(function bindPicDrag() { // 그림을 손가락으로 끌어 위치 옮기기
+  let d = null;
+  document.addEventListener('pointerdown', e => {
+    const slot = e.target.closest?.('.pic-slot.on'); if (!slot) return;
+    const i = +slot.dataset.s, [x, y] = (CFG['picP' + i] || '0,0').split(',').map(Number);
+    d = { i, sx: e.clientX, sy: e.clientY, x, y, w: slot.clientWidth, h: slot.clientHeight }; slot.setPointerCapture?.(e.pointerId);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!d) return;
+    const nx = Math.max(-100, Math.min(100, d.x + (e.clientX - d.sx) / d.w * 100)), ny = Math.max(-100, Math.min(100, d.y + (e.clientY - d.sy) / d.h * 100));
+    d.p = `${nx.toFixed(1)},${ny.toFixed(1)}`; applyPicTransform(d.i, { p: d.p });
+  });
+  const end = () => { if (d?.p) setCfg('picP' + d.i, d.p); d = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();
+function pickFunPic(i) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
   inp.onchange = async () => {
     const f = inp.files?.[0]; if (!f) return;
     if (f.size > 25e6) { toast('25MB 이하 그림만 넣을 수 있어요'); return; }
     try {
-      await FunPic.put(f); FunPic.loaded = false; await FunPic.load(true);
+      await FunPic.put(i, f); setCfg('picZ' + i, 100); setCfg('picP' + i, '0,0'); await FunPic.load(true);
       if (!CFG.funPic) setCfg('funPic', true);
-      renderSettingsControls(); toast(`🖼️ 그림을 넣었어요 (${(f.size / 1e6).toFixed(1)}MB${f.type ? ' · ' + f.type.replace('image/', '') : ''})`);
+      renderSettingsControls(); toast(`🖼️ ${i ? '오른쪽' : '왼쪽'} 그림을 넣었어요 (${(f.size / 1e6).toFixed(1)}MB${f.type ? ' · ' + f.type.replace('image/', '') : ''})`);
     } catch (e) { toast('그림을 저장하지 못했어요: ' + e.message); }
   };
   inp.click();
@@ -3233,7 +3272,7 @@ function bindSettings() {
   $('#fsReset').onclick = () => { ['fsMusic', 'fsClock', 'fsSpeed', 'fsWeather'].forEach(k => setCfg(k, 100)); renderSettingsControls(); };
   box.addEventListener('input', e => { // 비율 슬라이더: 움직이면 바로 '직접'으로
     const t = e.target; if (!t.matches('.ios-range[data-key]')) return;
-    if (t.dataset.key.startsWith('sz')) { CFG.layout = 'custom'; LS.set('config', { ...LS.get('config', {}), layout: 'custom' }); }
+    if (['szMap', 'szBottom', 'szMapW'].includes(t.dataset.key)) { CFG.layout = 'custom'; LS.set('config', { ...LS.get('config', {}), layout: 'custom' }); }
     setCfg(t.dataset.key, +t.value); renderSettingsControls();
     clearTimeout(t._rz); t._rz = setTimeout(() => { if (headingUpActive()) applyHeadingUp(); else MV?.resize(); }, 120);
   });
@@ -3241,8 +3280,9 @@ function bindSettings() {
     const sb = e.target.closest('.seg[data-key] button'); if (sb) { setCfg(sb.parentElement.dataset.key, sb.dataset.v); return; }
     const sw = e.target.closest('.swatches[data-key] button'); if (sw) { setCfg(sw.parentElement.dataset.key, sw.dataset.v); renderSettingsControls(); return; }
     const mv = e.target.closest('[data-mv]'); if (mv) { const o = CFG.tileOrder.split(','), i = +mv.dataset.mv, j = i + +mv.dataset.d; [o[i], o[j]] = [o[j], o[i]]; setCfg('tileOrder', o.join(',')); renderSettingsControls(); return; }
-    if (e.target.id === 'picPick') { pickFunPic(); return; }
-    if (e.target.id === 'picDel') { FunPic.del(); return; }
+    const pk = e.target.closest('[data-pick]'); if (pk) { pickFunPic(+pk.dataset.pick); return; }
+    if (e.target.id === 'picResetPos') { ['picZ0', 'picZ1'].forEach(k => setCfg(k, 100)); ['picP0', 'picP1'].forEach(k => setCfg(k, '0,0')); renderSettingsControls(); return; }
+    const dl = e.target.closest('[data-del]'); if (dl) { FunPic.del(+dl.dataset.del); return; }
     const ic = e.target.closest('#iconPicker button'); if (ic) { setCfg('meIcon', ic.dataset.icon); return; }
     if (e.target === box) closeSettings();
   });
