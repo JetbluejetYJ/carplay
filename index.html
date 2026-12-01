@@ -51,6 +51,7 @@ svg{display:block}
 
 /* ───── 지도 ───── */
 #map{position:absolute;inset:0}
+#map.is-naver{position:absolute!important;inset:0!important;width:100%!important;height:100%!important} /* 네이버 지도가 칸 크기를 덮어써서 높이 0이 되는 것 방지 */
 #map.is-naver a{pointer-events:none} /* 로고를 눌러 네이버 지도 앱으로 넘어가는 것 방지 */
 body.map-dark #map.is-naver img{filter:invert(.92) hue-rotate(180deg) saturate(.85) brightness(.95)}
 body.lite.map-dark #map.is-naver img{filter:invert(.9) hue-rotate(180deg)}
@@ -961,7 +962,7 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
    여기에 키를 적어두면 어떤 기기에서 열어도 바로 동작합니다.
    (설정 화면에서 입력한 값이 있으면 그 값이 우선합니다)
    ════════════════════════════════════════════════════════════ */
-const APP_VERSION = '12-01 v24'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
+const APP_VERSION = '12-01 v25'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
 const DEFAULT_CONFIG = {
   navMode: 'track',      // track: 내 위치 지도(위젯용) | app: 네이버 지도 앱 실행 버튼 | builtin: 내장 내비
   lite: false,           // 가벼운 화면: 흐림/애니메이션 효과 끄기 (구형 기기용)
@@ -1229,6 +1230,7 @@ const NaverAdapter = {
     naver.maps.Event.addListener(this.map, 'dragstart', onUserMapMove);
     naver.maps.Event.addListener(this.map, 'pinchstart', onUserMapMove);
     naver.maps.Event.addListener(this.map, 'click', onMapClick);
+    [50, 400, 1500].forEach(ms => setTimeout(() => this.resize(), ms));
     naver.maps.Event.addListener(this.map, 'pinchend', () => { if (CFG.navMode === 'track') setUserZoom(this.map.getZoom()); }); // 두 손가락 확대·축소 기억
     $('#osmAttr').hidden = true;
     // 네이버 실시간 교통 레이어 (도로 색으로 정체 표시, 5분마다 갱신)
@@ -1285,7 +1287,7 @@ const NaverAdapter = {
     document.body.classList.toggle('traffic-on', !!on); $('#fabTraffic').classList.toggle('on', !!on);
   },
   center() { const c = this.map.getCenter(); return { lat: c.lat(), lng: c.lng() }; },
-  resize() { const el = $('#map'); if (this.map.autoResize) this.map.autoResize(); else this.map.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)); },
+  resize() { const el = $('#map'); try { this.map.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)); this.map.autoResize?.(); } catch {} },
   applyTheme() {},
   refreshMe() {
     if (this.me) { this.me.setIcon({ content: meIconHTML(), anchor: new naver.maps.Point(meSizePx() / 2, meSizePx() / 2) }); rotateCar(lastShownH); }
