@@ -572,6 +572,29 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
   body.map-off.mode-track #app{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,80fr) minmax(0,20fr);grid-template-areas:"music music music" "clock nav weather"}
 }
 
+/* 그림 칸 */
+#picPanel{grid-area:pic;display:grid;place-items:center;background:transparent}
+#picPanel[hidden]{display:none!important}
+#funPic{width:100%;height:100%;object-fit:var(--picFit,contain);display:block}
+#funPic:not([src]){display:none}
+#picEmpty{font-size:13px;color:#636366;text-align:center;padding:10px}
+#funPic[src] + #picEmpty{display:none}
+/* 글자 색 */
+#clockPanel.tint, #clockPanel.tint #clockTime, #clockPanel.tint #clockAmPm{color:var(--colC)!important}
+#clockPanel.tint #clockDate{color:var(--colC)!important;opacity:.75}
+#navPanel.tint #speedo b, #navPanel.tint #speedo span, #navPanel.tint #speedo small{color:var(--colS)!important}
+#weatherPanel.tint #wxPlace, #weatherPanel.tint #wxTemp, #weatherPanel.tint #wxDesc, #weatherPanel.tint #wxSoon{color:var(--colW)!important}
+#weatherPanel.tint #wxRange{color:var(--colW)!important;opacity:.85}
+.swatches button.sw-none{background:linear-gradient(135deg,#3a3a3c 45%,#ff453a 46% 54%,#3a3a3c 55%)!important}
+.row.stack{flex-direction:column;align-items:stretch;gap:10px;padding-top:12px;padding-bottom:12px}
+.row.stack > span{width:auto}
+.row.stack .swatches{justify-content:flex-start}
+.ord-list{display:flex;gap:8px;flex:1;justify-content:flex-start;flex-wrap:wrap}
+.ord-list span.ord{white-space:nowrap}
+.ord-list span.ord{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.08);border-radius:10px;padding:4px 4px 4px 10px;font-size:15px}
+.ord-list button{width:28px;height:28px;border-radius:8px;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:14px}
+.ord-list button:disabled{opacity:.25}
+
 /* 날씨: 가운데 정렬 */
 #weatherPanel{align-items:center;text-align:center}
 #wxPlace{justify-content:center}
@@ -721,6 +744,9 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
     <div id="clockDate"></div>
   </section>
 
+  <!-- ══════════ 그림 칸 ══════════ -->
+  <section id="picPanel" class="panel" hidden><img id="funPic" alt=""><div id="picEmpty">설정에서 그림(GIF·PNG·JPG)을 골라주세요</div></section>
+
   <!-- ══════════ 날씨 ══════════ -->
   <section id="weatherPanel" class="panel">
     <div id="wxFx" class="wx-fx" aria-hidden="true"></div>
@@ -799,6 +825,24 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
         <div class="row"><span>강조 색</span><div class="swatches" data-key="accent"></div></div>
         <label class="row"><span>화면 꺼지지 않게</span><input type="checkbox" class="ios-toggle" data-key="keepAwake"></label>
         <label class="row"><span>가벼운 화면<small>구형 기기용 · 흐림 효과 끄기</small></span><input type="checkbox" class="ios-toggle" data-key="lite"></label>
+      </div>
+
+      <div class="grp-title">시계·속도·날씨 칸</div>
+      <div class="grp">
+        <div class="row"><span>지도 끌 때 위치</span><div class="seg" data-key="tilesPos"><button data-v="top">맨 위</button><button data-v="bottom">맨 아래</button></div></div>
+        <div class="row stack"><span>순서<small>← → 로 옮기기 · 지도가 켜져 있을 땐 시계·날씨만 보여요</small></span><div class="ord-list" id="ordList"></div></div>
+        <div class="row stack"><span>시계 글자 색</span><div class="swatches" data-key="colClock"></div></div>
+        <div class="row stack"><span>속도 글자 색</span><div class="swatches" data-key="colSpeed"></div></div>
+        <div class="row stack"><span>날씨 글자 색</span><div class="swatches" data-key="colWeather"></div></div>
+      </div>
+
+      <div class="grp-title">그림 칸 (맨 아래)</div>
+      <div class="grp">
+        <label class="row"><span>그림 칸 보이기<small>세로 화면에서 맨 아래에 나와요</small></span><input type="checkbox" class="ios-toggle" data-key="funPic"></label>
+        <button class="row link" id="picPick">그림 고르기 (GIF·PNG·JPG·움짤)</button>
+        <div class="row"><span>맞춤</span><div class="seg" data-key="picFit"><button data-v="contain">전체 보이기</button><button data-v="cover">꽉 채우기</button></div></div>
+        <div class="row rng-row"><span>높이</span><input type="range" class="ios-range" data-key="szPic" min="6" max="40" step="1"><b class="rng-v" data-for="szPic"></b></div>
+        <button class="row link danger" id="picDel" style="color:#ff453a">그림 지우기</button>
       </div>
 
       <div class="grp-title">글자 크기</div>
@@ -902,7 +946,7 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
    여기에 키를 적어두면 어떤 기기에서 열어도 바로 동작합니다.
    (설정 화면에서 입력한 값이 있으면 그 값이 우선합니다)
    ════════════════════════════════════════════════════════════ */
-const APP_VERSION = '11-29 v18'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
+const APP_VERSION = '12-01 v19'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
 const DEFAULT_CONFIG = {
   navMode: 'track',      // track: 내 위치 지도(위젯용) | app: 네이버 지도 앱 실행 버튼 | builtin: 내장 내비
   lite: false,           // 가벼운 화면: 흐림/애니메이션 효과 끄기 (구형 기기용)
@@ -918,6 +962,12 @@ const DEFAULT_CONFIG = {
   wxAnim: true,
   gpsFilter: true,
   savedTrails: true,
+  tileOrder: 'clock,nav,weather', // 시계·속도·날씨 칸 순서 (nav = 속도)
+  tilesPos: 'top',       // 지도 끌 때 세 칸 위치: top | bottom
+  colClock: '', colSpeed: '', colWeather: '', // 글자 색 ('' = 기본)
+  funPic: false,         // 맨 아래 그림 칸
+  picFit: 'contain',     // contain(전체 보이기) | cover(꽉 채우기)
+  szPic: 18,             // 그림 칸 높이(%)
   destSearch: false,     // 🚩 화면에서 목적지 검색 (기본 꺼짐: 검색은 네이버 지도에서)
   posLead: 1,            // 위치 예측(초): GPS·CarPlay 지연만큼 앞으로 당겨서 표시     // 지나온 길 저장 (목적지 화면, 최대 10개)       // GPS 튐 보정 (멈춰 있을 때 위치 고정, 튀는 점 버리기)          // 날씨 배경 움직이기 // 칸 비율 '직접' (%)
   mapStyle: 'apple',     // naver | apple | google (지도 색 느낌)
@@ -1070,6 +1120,7 @@ const TURN_ICONS = {
   'dest':         svgI('<path d="M14 43V7M14 8h22l-5 8 5 8H14"/>')
 };
 const ME_COLORS = ['#0a84ff', '#30d158', '#ff453a', '#ff9f0a', '#bf5af2', '#ff375f', '#64d2ff', '#ffffff'];
+const TEXT_COLORS = ['', '#ffffff', '#ffd60a', '#ff9f0a', '#ff375f', '#bf5af2', '#64d2ff', '#30d158', '#1c1c1e'];
 const ACCENTS = ['#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2', '#64d2ff'];
 const ME_ICONS = [['dot', '파란 점'], ['arrow', '화살표'], ['car', '자동차'], ['emoji:🚗', ''], ['emoji:🚙', ''], ['emoji:🏎️', ''], ['emoji:🛵', ''], ['emoji:🐶', ''], ['emoji:🐱', '']];
 const meSizePx = () => ({ s: 34, m: 46, l: 60 })[CFG.meSize] || 46;
@@ -3025,6 +3076,68 @@ function applyDisplay() {
   b.classList.toggle('no-etashare', !CFG.etaShare);
   b.classList.toggle('map-off', !!CFG.mapOff && CFG.navMode === 'track');
   document.documentElement.style.setProperty('--accent', CFG.accent);
+  [['clockPanel', '--colC', 'colClock'], ['navPanel', '--colS', 'colSpeed'], ['weatherPanel', '--colW', 'colWeather']].forEach(([id, v, k]) => {
+    const el = document.getElementById(id); el.classList.toggle('tint', !!CFG[k]); el.style.setProperty(v, CFG[k] || 'inherit');
+  });
+  $('#picPanel').hidden = !CFG.funPic; $('#picPanel').style.setProperty('--picFit', CFG.picFit);
+  if (CFG.funPic) FunPic.load();
+  applyGrid();
+}
+/* 칸 배치: 시계·속도·날씨 순서와 위치, 그림 칸 */
+function applyGrid() {
+  const A = $('#app'), s = A.style;
+  ['gridTemplateAreas', 'gridTemplateRows', 'gridTemplateColumns'].forEach(k => s[k] = '');
+  if (CFG.navMode !== 'track') return;
+  const portrait = matchMedia('(max-aspect-ratio: 1/1)').matches, off = document.body.classList.contains('map-off');
+  const o = (CFG.tileOrder || 'clock,nav,weather').split(','), pic = !!CFG.funPic && portrait, ph = (+CFG.szPic || 18) + 'fr';
+  if (portrait && off) {
+    const tiles = `"${o.join(' ')}"`, music = '"music music music"';
+    const rows = CFG.tilesPos === 'bottom' ? [[music, '80fr'], [tiles, '20fr']] : [[tiles, '20fr'], [music, '80fr']];
+    if (pic) rows.push(['"pic pic pic"', ph]);
+    s.gridTemplateColumns = 'repeat(3,minmax(0,1fr))';
+    s.gridTemplateAreas = rows.map(r => r[0]).join(' ');
+    s.gridTemplateRows = rows.map(r => `minmax(0,${r[1]})`).join(' ');
+  } else if (portrait) {
+    const cw = o.filter(k => k !== 'nav');
+    s.gridTemplateAreas = `"nav nav" "music music" "${cw.join(' ')}"` + (pic ? ' "pic pic"' : '');
+    s.gridTemplateRows = `minmax(0,var(--p1,48fr)) minmax(0,var(--p2,36fr)) minmax(0,var(--p3,16fr))` + (pic ? ` minmax(0,${ph})` : '');
+  } else if (off) {
+    s.gridTemplateAreas = o.map(k => `"music ${k}"`).join(' ');
+  } else {
+    const cw = o.filter(k => k !== 'nav');
+    s.gridTemplateAreas = `"nav music music" "nav ${cw.join(' ')}"`;
+  }
+}
+addEventListener('resize', () => applyGrid());
+/* 그림 칸: GIF도 그대로 (기기 안에만 저장, 업로드 안 함) */
+const FunPic = {
+  url: null, loaded: false,
+  db() { return new Promise((ok, no) => { const r = indexedDB.open('carplay', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  async get() { const d = await this.db(); return new Promise(ok => { const q = d.transaction('files').objectStore('files').get('funPic'); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); },
+  async put(blob) { const d = await this.db(); return new Promise((ok, no) => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(blob, 'funPic'); t.oncomplete = ok; t.onerror = () => no(t.error); }); },
+  async load(force) {
+    if (this.loaded && !force) return; this.loaded = true;
+    try { const b = await this.get(); this.show(b); } catch (e) { console.warn('pic', e); }
+  },
+  show(b) {
+    if (this.url) URL.revokeObjectURL(this.url); this.url = null;
+    const img = $('#funPic');
+    if (b) { this.url = URL.createObjectURL(b); img.src = this.url; } else img.removeAttribute('src');
+  },
+  async del() { try { const d = await this.db(); d.transaction('files', 'readwrite').objectStore('files').delete('funPic'); } catch {} this.show(null); toast('그림을 지웠어요'); }
+};
+function pickFunPic() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    if (f.size > 25e6) { toast('25MB 이하 그림만 넣을 수 있어요'); return; }
+    try {
+      await FunPic.put(f); FunPic.show(f);
+      if (!CFG.funPic) setCfg('funPic', true);
+      renderSettingsControls(); toast('🖼️ 그림을 넣었어요');
+    } catch (e) { toast('그림을 저장하지 못했어요: ' + e.message); }
+  };
+  inp.click();
 }
 function setCfg(k, v) {
   CFG[k] = v; LS.set('config', { ...LS.get('config', {}), [k]: v });
@@ -3035,6 +3148,7 @@ function setCfg(k, v) {
   if (k === 'headingUp' && MV) applyHeadingUp();
   if (k === 'trail' && !v) MV?.clearTrail?.();
   if (k === 'mapStyle') MV?.restyle?.();
+  if (['tileOrder', 'tilesPos', 'funPic', 'szPic'].includes(k)) setTimeout(() => { if (headingUpActive()) applyHeadingUp(); else MV?.resize?.(); }, 150);
   if (k === 'turnByTurn') renderRouteChip();
   if (k === 'destSearch') $('#rowAutoNav').hidden = !v;
   if (k === 'wxAnim') $('#wxFx')?.classList.toggle('still', !v);
@@ -3062,12 +3176,14 @@ function renderSettingsControls() {
   box.querySelectorAll('.ios-toggle[data-key]').forEach(t => { t.checked = !!CFG[t.dataset.key]; });
   box.querySelectorAll('.seg[data-key]').forEach(s => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(CFG[s.dataset.key]))));
   box.querySelectorAll('.swatches[data-key]').forEach(s => {
-    const list = s.dataset.key === 'accent' ? ACCENTS : ME_COLORS;
-    if (!s.children.length) s.innerHTML = list.map(c => `<button data-v="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join('');
+    const list = s.dataset.key === 'accent' ? ACCENTS : s.dataset.key.startsWith('col') ? TEXT_COLORS : ME_COLORS;
+    if (!s.children.length) s.innerHTML = list.map(c => c ? `<button data-v="${c}" style="background:${c}" aria-label="색 ${c}"></button>` : '<button data-v="" class="sw-none" aria-label="기본 색"></button>').join('');
     s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === CFG[s.dataset.key]));
   });
   box.querySelectorAll('.ios-range[data-key]').forEach(r => { r.value = CFG[r.dataset.key]; });
   box.querySelectorAll('.rng-v').forEach(v => { v.textContent = CFG[v.dataset.for] + '%'; });
+  const ord = CFG.tileOrder.split(','), NAMES = { clock: '시계', nav: '속도', weather: '날씨' };
+  $('#ordList').innerHTML = ord.map((k, i) => `<span class="ord">${NAMES[k]}<button data-mv="${i}" data-d="-1" ${i ? '' : 'disabled'}>←</button><button data-mv="${i}" data-d="1" ${i < 2 ? '' : 'disabled'}>→</button></span>`).join('');
   $('#hAdjVal').textContent = (CFG.hAdjust > 0 ? '+' : '') + (CFG.hAdjust || 0);
   $('#iconPicker').innerHTML = ME_ICONS.map(([k, label]) =>
     `<button data-icon="${k}" class="${k === CFG.meIcon ? 'on' : ''}"><span class="pv">${meIconSvg(k, CFG.meColor, 34)}</span>${label}</button>`).join('');
@@ -3113,7 +3229,10 @@ function bindSettings() {
   });
   box.addEventListener('click', e => {
     const sb = e.target.closest('.seg[data-key] button'); if (sb) { setCfg(sb.parentElement.dataset.key, sb.dataset.v); return; }
-    const sw = e.target.closest('.swatches[data-key] button'); if (sw) { setCfg(sw.parentElement.dataset.key, sw.dataset.v); return; }
+    const sw = e.target.closest('.swatches[data-key] button'); if (sw) { setCfg(sw.parentElement.dataset.key, sw.dataset.v); renderSettingsControls(); return; }
+    const mv = e.target.closest('[data-mv]'); if (mv) { const o = CFG.tileOrder.split(','), i = +mv.dataset.mv, j = i + +mv.dataset.d; [o[i], o[j]] = [o[j], o[i]]; setCfg('tileOrder', o.join(',')); renderSettingsControls(); return; }
+    if (e.target.id === 'picPick') { pickFunPic(); return; }
+    if (e.target.id === 'picDel') { FunPic.del(); return; }
     const ic = e.target.closest('#iconPicker button'); if (ic) { setCfg('meIcon', ic.dataset.icon); return; }
     if (e.target === box) closeSettings();
   });
