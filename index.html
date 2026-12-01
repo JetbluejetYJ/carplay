@@ -908,8 +908,8 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
             <input type="text" id="cfgNaver" placeholder="비워두면 OpenStreetMap" autocomplete="off" spellcheck="false">
             <div class="hint">Web 서비스 URL: <code id="originHint"></code></div>
           </div>
-          <div class="field legacy-only">
-            <label for="cfgProxy">길찾기 프록시 주소 (내장 내비용, 선택)</label>
+          <div class="field">
+            <label for="cfgProxy">네이버 길찾기 중계 서버 (Cloudflare Worker 주소)</label>
             <input type="text" id="cfgProxy" placeholder="https://carplay-proxy.○○○.workers.dev" autocomplete="off" spellcheck="false">
           </div>
           <label class="row legacy-only"><span>음성 안내 (내장 내비)</span><input type="checkbox" class="ios-toggle" data-key="voice"></label>
@@ -958,7 +958,7 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
    여기에 키를 적어두면 어떤 기기에서 열어도 바로 동작합니다.
    (설정 화면에서 입력한 값이 있으면 그 값이 우선합니다)
    ════════════════════════════════════════════════════════════ */
-const APP_VERSION = '12-01 v22'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
+const APP_VERSION = '12-01 v23'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
 const DEFAULT_CONFIG = {
   navMode: 'track',      // track: 내 위치 지도(위젯용) | app: 네이버 지도 앱 실행 버튼 | builtin: 내장 내비
   lite: false,           // 가벼운 화면: 흐림/애니메이션 효과 끄기 (구형 기기용)
@@ -1009,7 +1009,8 @@ const DEFAULT_CONFIG = {
   turnByTurn: false,     // 다음 회전 안내 (뺌)        // 도착 예정 공유 버튼   // 음악 칸 밀어서 곡 넘기기 / 앨범 두 번 눌러 재생·정지
   hAdjust: 0,            // 홈 화면 앱 화면 높이 미세 조정(px)
   naverKeyId: '',        // (사용 안 함) 네이버 클라우드 Maps Client ID
-  proxyUrl: '',          // Cloudflare Worker 주소 (네이버 길찾기/장소검색용)
+  proxyUrl: 'https://carplay-proxy.yeongjae0420.workers.dev', // 내 Cloudflare Worker (네이버 길찾기 중계, 비밀키는 Worker에만 있음)
+  naverOpt: 'traoptimal', // 네이버 경로 옵션 기본값
   spotifyClientId: '7afc32c54551444e93c554bd45a29ebe', // Spotify 앱 Client ID
   theme: 'auto',         // auto | dark | light
   voice: true,           // 음성 안내
@@ -2865,7 +2866,8 @@ function openDestSheet() {
   let items = [...favs, ...rec];
   const m = document.createElement('div'); m.className = 'modal ios-modal';
   const srch = CFG.destSearch;
-  m.innerHTML = `<div class="sheet ios-sheet"><div class="sheet-bar"><span></span><b>${srch ? '목적지' : '저장한 길'}</b><button>닫기</button></div><div class="sheet-scroll">
+  m.innerHTML = `<div class="sheet ios-sheet"><div class="sheet-bar"><span></span><b>${srch ? '목적지' : '경로'}</b><button>닫기</button></div><div class="sheet-scroll">
+    ${CFG.proxyUrl ? `<div class="grp" style="margin-top:12px"><button class="row link" id="dsNaver" style="font-weight:600">📋 네이버 길찾기 붙여넣기<small style="color:#8e8e93;font-weight:400">네이버 지도 길찾기 → 공유 → 복사 한 뒤 누르세요</small></button></div>` : ''}
     ${srch ? `<form class="grp" style="margin-top:12px;display:flex;align-items:center;gap:8px;padding:0 14px" id="dsForm">🔍
       <input id="dsInput" type="search" placeholder="주소나 장소 이름" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:0;height:48px;border:0;outline:0;background:none;color:inherit;font-size:17px;-webkit-user-select:text;user-select:text"></form>
     <div class="grp" style="margin-top:12px" id="dsList"></div>
@@ -2888,6 +2890,7 @@ function openDestSheet() {
     if (e.target === m || e.target.closest('.sheet-bar button')) { m.remove(); return; }
     if (e.target.id === 'dsEdit') { m.remove(); openFavs(); return; }
     if (e.target.closest('#dsSaveTrail')) { m.remove(); saveCurrentTrail(); return; }
+    if (e.target.closest('#dsNaver')) { m.remove(); pasteNaverRoute(); return; }
     const tr = e.target.closest('[data-tr]'); if (tr) { m.remove(); trailMenu(tr.dataset.tr); return; }
     const b = e.target.closest('[data-i]'); if (b) { m.remove(); startTrackRoute(items[+b.dataset.i]); }
   });
@@ -2964,11 +2967,72 @@ async function startTrackRoute(dest) {
 async function rerouteTrack(fix) {
   const T = S.troute; T.busy = true; T.rerouteAt = Date.now();
   try {
-    const r = prepareRoute(await routeOSRM(fix, T.dest));
+    let r;
+    if (T.naver) { const rs = await routeNaverMulti(fix, T.dest, [T.option]); r = rs[T.option]; T.routes = { ...T.routes, [T.option]: r }; }
+    else r = prepareRoute(await routeOSRM(fix, T.dest));
     if (S.troute !== T) return;
     Object.assign(T, { route: r, lastIdx: 0, s: 0, offSince: 0 });
     MV?.setRoute(r.path); renderRouteChip();
   } catch (e) { console.warn('reroute', e); } finally { T.busy = false; }
+}
+/* ── 네이버 지도 길찾기 공유 링크 → 네이버 길찾기 엔진으로 같은 경로 ── */
+const NAVER_OPTS = { traoptimal: '실시간 최적 (추천)', trafast: '실시간 빠른길', tracomfort: '실시간 편한길 (큰길)', traavoidtoll: '무료 우선' };
+const proxy = () => (CFG.proxyUrl || '').replace(/\/+$/, '');
+async function routeNaverMulti(from, to, opts) {
+  const u = `${proxy()}/route?start=${from.lng},${from.lat}&goal=${to.lng},${to.lat}&option=${opts.join(':')}`;
+  const j = await fetchJSON(u, {}, 15000);
+  if (j.code !== 0) throw new Error(j.message || j.error || ('code ' + j.code));
+  const out = {};
+  for (const o of opts) {
+    const r = j.route?.[o]?.[0]; if (!r) continue;
+    out[o] = prepareRoute({
+      source: 'naver', option: o, path: r.path.map(([lng, lat]) => ({ lat, lng })),
+      guides: (r.guide || []).map(g => ({ idx: g.pointIndex, text: g.instructions, kind: kindFromNaver(g.type, g.instructions) })),
+      distance: r.summary.distance, duration: r.summary.duration / 1000, toll: r.summary.tollFare || 0
+    });
+  }
+  if (!Object.keys(out).length) throw new Error('경로가 없어요');
+  return out;
+}
+async function pasteNaverRoute() {
+  let txt = '';
+  try { txt = await navigator.clipboard.readText(); } catch {}
+  if (!/naver\.(me|com)/.test(txt)) txt = prompt('네이버 지도 길찾기에서 공유 → 복사한 내용을 붙여넣으세요') || '';
+  const link = (txt.match(/https?:\/\/\S+/) || [])[0];
+  if (!link || !/naver\.(me|com)/.test(link)) { if (txt) toast('네이버 지도 길찾기 링크가 아니에요', 4000); return; }
+  toast('네이버 경로 불러오는 중…', 8000);
+  try {
+    const s = await fetchJSON(`${proxy()}/share?u=${encodeURIComponent(link)}`, {}, 15000);
+    if (s.error || !s.goal) throw new Error(s.error || '도착지를 찾지 못했어요');
+    const here = S.realPos || S.pos;
+    // 네이버 안내는 지금 위치에서 출발 → 지금 위치를 알면 그걸 출발지로 (출발지에서 2km 넘게 떨어져 있으면 링크의 출발지)
+    const from = here && (!s.start || hav(here, s.start) < 2000) ? here : (s.start || here);
+    if (!from) throw new Error('출발 위치를 모르겠어요');
+    const goal = { name: s.goal.name || '목적지', lat: s.goal.lat, lng: s.goal.lng };
+    const routes = await routeNaverMulti(from, goal, Object.keys(NAVER_OPTS));
+    const opt = routes[CFG.naverOpt] ? CFG.naverOpt : Object.keys(routes)[0];
+    setNaverRoute(goal, routes, opt);
+    $('#toast').classList.remove('show');
+    chooseNaverOpt();
+  } catch (e) { toast('네이버 경로를 못 불러왔어요: ' + e.message, 6000); }
+}
+function setNaverRoute(goal, routes, opt) {
+  if (S.troute) MV?.clearRoute();
+  const r = routes[opt];
+  const T = S.troute = { route: r, dest: goal, lastIdx: 0, s: 0, naver: true, option: opt, routes };
+  if (MV) {
+    MV.setRoute(r.path); MV.setDest(goal); onUserMapMove(); MV.fit(r.path, { top: 70, right: 70, bottom: 80, left: 40 });
+    clearTimeout(followTimer); followTimer = setTimeout(() => setFollow(true), 7000);
+  }
+  renderRouteChip();
+  return T;
+}
+function chooseNaverOpt() { // CarPlay에서 고른 길과 같은 걸 고르기
+  const T = S.troute; if (!T?.naver) return;
+  const list = Object.entries(T.routes || {});
+  actionSheet('어느 길로 안내 중인가요?', `CarPlay 네이버 지도에서 고른 길과 같은 걸 눌러주세요.<div class="park-meta">네이버 길찾기 엔진 · 실시간 교통 반영. 다음부터는 고른 옵션이 기본으로 선택돼요.</div>`,
+    list.map(([o, r]) => ({ label: `${o === T.option ? '✓ ' : ''}${NAVER_OPTS[o]} · ${fmtDur(r.duration)} · ${fmtDist(r.distance)}`, fn: () => { setCfg('naverOpt', o); setNaverRoute(T.dest, T.routes, o); } }))
+      .concat([{ label: '전체 경로 보기', fn: () => { if (MV && S.troute?.route) { onUserMapMove(); MV.fit(S.troute.route.path, { top: 70, right: 70, bottom: 80, left: 40 }); } } }]));
 }
 function trackNextGuide(T) { return T.route?.guides.find(g => g.d > T.s + 3); }
 function trackRemain() {
@@ -2987,7 +3051,7 @@ function renderRouteChip() {
     $('#rchInfo').textContent = `🏁 ${fmtClock(r.eta)} 도착 · ${fmtDist(r.rem)} 남음`;
   } else {
     ti.hidden = true; $('#rchName').textContent = '🏁 ' + T.dest.name;
-    $('#rchInfo').textContent = r ? `${fmtDist(r.rem)} · ${fmtClock(r.eta)} 도착 예정` : '경로 계산 중…';
+    $('#rchInfo').textContent = r ? `${fmtDist(r.rem)} · ${fmtClock(r.eta)} 도착 예정${T.naver ? ' · ' + NAVER_OPTS[T.option].replace(/ \(.+\)/, '') : ''}` : '경로 계산 중…';
   }
 }
 function updateTrackRoute(fix) {
@@ -3302,6 +3366,7 @@ function bindSettings() {
     if (a === 'nav' && T) navigateTo(T.dest);
     else if (a === 'share') shareEta();
     else if (a === 'close') clearTrackRoute();
+    else if (T?.naver) chooseNaverOpt();
     else if (T?.route && MV) { onUserMapMove(); MV.fit(T.route.path, { top: 90, right: 70, bottom: 100, left: 40 }); }
   });
   $('#tripShow').onclick = showTripSheet;
