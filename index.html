@@ -52,7 +52,8 @@ svg{display:block}
 /* ───── 지도 ───── */
 #map{position:absolute;inset:0}
 #map.is-naver a{pointer-events:none} /* 로고를 눌러 네이버 지도 앱으로 넘어가는 것 방지 */
-body.map-dark:not(.traffic-on) #map.is-naver img{filter:invert(.92) hue-rotate(180deg) saturate(.75) brightness(.95)}
+body.map-dark #map.is-naver img{filter:invert(.92) hue-rotate(180deg) saturate(.85) brightness(.95)}
+body.lite.map-dark #map.is-naver img{filter:invert(.9) hue-rotate(180deg)}
 .car-marker{width:44px;height:44px;transition:transform .4s linear;will-change:transform}
 .leaflet-div-icon-clear{background:none;border:0}
 .leaflet-container{background:#1b1c20}
@@ -253,7 +254,8 @@ body:not(.mode-app) #launchPanel{display:none}
 
 /* ───── 내 위치 지도 모드 (위젯용) ───── */
 body.mode-track #searchBox, body.mode-track #routeCard, body.mode-track #turnWrap, body.mode-track #navBar,
-body.mode-track #simBadge, body.mode-track #fabTraffic{display:none!important}
+body.mode-track #simBadge{display:none!important}
+#fabTraffic.on{color:#30d158!important}
 #placeChip{position:absolute;left:12px;top:12px;z-index:500;padding:10px 16px;font-size:16px;font-weight:700;max-width:calc(100% - 92px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #placeChip small{display:block;font-size:12px;font-weight:500;color:var(--sub);margin-top:2px}
 body:not(.mode-track) #placeChip{display:none}
@@ -781,7 +783,8 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
 
       <div class="grp-title">지도</div>
       <div class="grp">
-        <div class="row"><span>지도 스타일</span><div class="seg" data-key="mapStyle"><button data-v="naver">네이버 느낌</button><button data-v="apple">애플 느낌</button><button data-v="google">구글 느낌</button></div></div>
+        <div class="row"><span>지도 종류<small>바꾸면 화면이 새로고침돼요</small></span><div class="seg" data-key="mapEngine"><button data-v="naver">네이버 지도</button><button data-v="free">무료 지도</button></div></div>
+        <div class="row"><span>지도 스타일<small>무료 지도에서만</small></span><div class="seg" data-key="mapStyle"><button data-v="naver">네이버 느낌</button><button data-v="apple">애플 느낌</button><button data-v="google">구글 느낌</button></div></div>
         <div class="row"><span>지도 색</span><div class="seg" data-key="theme"><button data-v="auto">자동</button><button data-v="light">밝게</button><button data-v="dark">어둡게</button></div></div>
         <div class="row"><span>확대<small>고르면 ＋/－로 바꾼 확대가 풀려요</small></span><div class="seg" data-key="zoomMode"><button data-v="auto">속도 맞춤</button><button data-v="near">가까이</button><button data-v="mid">보통</button><button data-v="far">넓게</button></div></div>
         <label class="row"><span>진행 방향으로 지도 돌리기<small>켜면 지도를 손으로 끌 수 없어요</small></span><input type="checkbox" class="ios-toggle" data-key="headingUp"></label>
@@ -958,7 +961,7 @@ body.map-off.mode-track #app{grid-template-columns:minmax(0,68fr) minmax(0,32fr)
    여기에 키를 적어두면 어떤 기기에서 열어도 바로 동작합니다.
    (설정 화면에서 입력한 값이 있으면 그 값이 우선합니다)
    ════════════════════════════════════════════════════════════ */
-const APP_VERSION = '12-01 v23'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
+const APP_VERSION = '12-01 v24'; // 설정 화면에 표시 — GitHub에 올린 새 버전이 떴는지 확인용
 const DEFAULT_CONFIG = {
   navMode: 'track',      // track: 내 위치 지도(위젯용) | app: 네이버 지도 앱 실행 버튼 | builtin: 내장 내비
   lite: false,           // 가벼운 화면: 흐림/애니메이션 효과 끄기 (구형 기기용)
@@ -1008,7 +1011,8 @@ const DEFAULT_CONFIG = {
   etaShare: true,
   turnByTurn: false,     // 다음 회전 안내 (뺌)        // 도착 예정 공유 버튼   // 음악 칸 밀어서 곡 넘기기 / 앨범 두 번 눌러 재생·정지
   hAdjust: 0,            // 홈 화면 앱 화면 높이 미세 조정(px)
-  naverKeyId: '',        // (사용 안 함) 네이버 클라우드 Maps Client ID
+  naverKeyId: '2xxtmhhrvj', // 네이버 클라우드 Maps Client ID (공개돼도 등록한 주소에서만 동작)
+  mapEngine: 'naver',    // naver(네이버 지도) | free(무료 지도)
   proxyUrl: 'https://carplay-proxy.yeongjae0420.workers.dev', // 내 Cloudflare Worker (네이버 길찾기 중계, 비밀키는 Worker에만 있음)
   naverOpt: 'traoptimal', // 네이버 경로 옵션 기본값
   spotifyClientId: '7afc32c54551444e93c554bd45a29ebe', // Spotify 앱 Client ID
@@ -1219,12 +1223,14 @@ const NaverAdapter = {
     el.classList.add('is-naver');
     this.map = new naver.maps.Map(el, {
       center: new naver.maps.LatLng(c.lat, c.lng), zoom: 16,
-      zoomControl: false, mapDataControl: false, scaleControl: false,
+      zoomControl: false, mapDataControl: false, scaleControl: false, mapTypeControl: false, tileTransition: false,
       logoControlOptions: { position: naver.maps.Position.BOTTOM_RIGHT }
     });
     naver.maps.Event.addListener(this.map, 'dragstart', onUserMapMove);
     naver.maps.Event.addListener(this.map, 'pinchstart', onUserMapMove);
     naver.maps.Event.addListener(this.map, 'click', onMapClick);
+    naver.maps.Event.addListener(this.map, 'pinchend', () => { if (CFG.navMode === 'track') setUserZoom(this.map.getZoom()); }); // 두 손가락 확대·축소 기억
+    $('#osmAttr').hidden = true;
     // 네이버 실시간 교통 레이어 (도로 색으로 정체 표시, 5분마다 갱신)
     try {
       this.traffic = new naver.maps.TrafficLayer({ interval: 300000 });
@@ -1236,8 +1242,15 @@ const NaverAdapter = {
   },
   ll(p) { return new naver.maps.LatLng(p.lat, p.lng); },
   panTo(p, zoom) {
-    if (zoom != null && this.map.getZoom() !== zoom) this.map.setZoom(zoom, true);
-    this.map.panTo(this.ll(p), { duration: 500, easing: 'linear' });
+    if (zoom != null && this.map.getZoom() !== zoom) this.map.setZoom(zoom, false);
+    let c = this.ll(p);
+    if (CFG.mapOffset && S.follow && CFG.navMode === 'track') { // 내 위치를 아래쪽에 → 앞쪽 길을 넓게
+      try {
+        const H = this.map.getSize().height, pr = this.map.getProjection(), o = pr.fromCoordToOffset(c);
+        c = pr.fromOffsetToCoord(new naver.maps.Point(o.x, o.y - H * .21));
+      } catch {}
+    }
+    this.map.panTo(c, { duration: S.speed > 3 ? 1000 : 500, easing: 'linear' });
   },
   fit(points, pad) {
     const b = bbox(points);
@@ -1247,8 +1260,8 @@ const NaverAdapter = {
     this.clearRoute();
     this.llPath = points.map(p => this.ll(p));
     const common = { map: this.map, path: this.llPath, strokeLineCap: 'round', strokeLineJoin: 'round' };
-    this.lineBg = new naver.maps.Polyline({ ...common, strokeColor: '#0b3a7a', strokeWeight: 13, strokeOpacity: .95 });
-    this.line = new naver.maps.Polyline({ ...common, strokeColor: '#3b9bff', strokeWeight: 8, strokeOpacity: 1 });
+    this.lineBg = new naver.maps.Polyline({ ...common, strokeColor: '#0b3a7a', strokeWeight: 13, strokeOpacity: .95, zIndex: 70, clickable: false });
+    this.line = new naver.maps.Polyline({ ...common, strokeColor: '#3b9bff', strokeWeight: 8, strokeOpacity: 1, zIndex: 71, clickable: false });
   },
   setProgress(i, pt) {
     if (!this.line) return;
@@ -1274,8 +1287,38 @@ const NaverAdapter = {
   center() { const c = this.map.getCenter(); return { lat: c.lat(), lng: c.lng() }; },
   resize() { const el = $('#map'); if (this.map.autoResize) this.map.autoResize(); else this.map.setSize(new naver.maps.Size(el.clientWidth, el.clientHeight)); },
   applyTheme() {},
-  refreshMe() { if (this.me) { this.me.setIcon({ content: meIconHTML(), anchor: new naver.maps.Point(meSizePx() / 2, meSizePx() / 2) }); rotateCar(lastShownH); } },
-  destroy() { try { this.map.destroy(); } catch {} this.me = this.dest = this.line = this.lineBg = null; $('#map').classList.remove('is-naver'); $('#map').innerHTML = ''; }
+  refreshMe() {
+    if (this.me) { this.me.setIcon({ content: meIconHTML(), anchor: new naver.maps.Point(meSizePx() / 2, meSizePx() / 2) }); rotateCar(lastShownH); }
+    this.trailLine?.setOptions({ strokeColor: trailColor() });
+  },
+  getZoom() { return this.map.getZoom(); },
+  setParking(p) {
+    if (!p) { this.park?.setMap(null); this.park = null; return; }
+    if (!this.park) this.park = new naver.maps.Marker({ map: this.map, position: this.ll(p), zIndex: 800, clickable: false, icon: { content: '<div class="park-pin">P</div>', anchor: new naver.maps.Point(16, 16) } });
+    else this.park.setPosition(this.ll(p));
+  },
+  addTrail(p) {
+    if (!CFG.trail) return;
+    if (!this.trailLine) { this.trailPts = []; this.trailLine = new naver.maps.Polyline({ map: this.map, path: [], strokeColor: trailColor(), strokeWeight: 5, strokeOpacity: .55, strokeLineCap: 'round', strokeLineJoin: 'round', clickable: false, zIndex: 50 }); }
+    const last = this.trailPts[this.trailPts.length - 1];
+    if (last && hav({ lat: last.lat(), lng: last.lng() }, p) < 8) return;
+    this.trailPts.push(this.ll(p)); if (this.trailPts.length > 2000) this.trailPts.shift();
+    this.trailLine.setPath(this.trailPts);
+  },
+  clearTrail() { this.trailLine?.setMap(null); this.trailLine = null; this.trailPts = []; },
+  setWalk(pts) { this.walkPts = pts || []; this.syncWalk(); },
+  syncWalk() {
+    const path = CFG.parkWalkTrail ? (this.walkPts || []).map(q => new naver.maps.LatLng(q[1], q[0])) : [];
+    if (path.length < 2) { this.walkLine?.setMap(null); this.walkLine = null; return; }
+    if (!this.walkLine) this.walkLine = new naver.maps.Polyline({ map: this.map, path, strokeColor: '#30d158', strokeWeight: 4, strokeStyle: 'shortdash', strokeLineCap: 'round', clickable: false, zIndex: 60 });
+    else this.walkLine.setPath(path);
+  },
+  setSignals() {}, showSignalsLayer() {}, restyle() {},
+  destroy() {
+    try { this.traffic?.setMap(null); this.map.destroy(); } catch {}
+    this.me = this.dest = this.line = this.lineBg = this.park = this.trailLine = this.walkLine = this.traffic = null;
+    $('#map').classList.remove('is-naver'); $('#map').innerHTML = ''; $('#fabTraffic').hidden = true;
+  }
 };
 
 const LeafletAdapter = {
@@ -1574,15 +1617,14 @@ function loadNaver(id) {
     const fail = e => { if (!done) { done = true; reject(e); } };
     window.navermap_authFailure = () => {
       if (!done) fail(new Error('auth'));
-      else { toast('네이버 지도 인증 실패: Web 서비스 URL 등록을 확인하세요. OpenStreetMap으로 전환합니다.', 6000); switchToLeaflet(); }
+      else { toast('네이버 지도 인증 실패: 네이버 클라우드의 Web 서비스 URL 등록을 확인하세요. 무료 지도로 바꿀게요.', 6000); switchToFree(); }
     };
     const s = document.createElement('script');
-    s.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(id)}&submodules=geocoder`;
+    s.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(id)}`;
     s.onerror = () => fail(new Error('load'));
     s.onload = () => {
       const ok = () => { if (!done) { done = true; resolve(); } };
-      if (window.naver?.maps?.Service) ok();
-      else { naver.maps.onJSContentLoaded = ok; setTimeout(ok, 4000); }
+      if (window.naver?.maps?.Map) ok(); else setTimeout(() => window.naver?.maps?.Map ? ok() : fail(new Error('load')), 3000);
     };
     document.head.appendChild(s);
   });
@@ -1596,9 +1638,9 @@ let mapInitP = null;
 function initMap() { return mapInitP ||= initMapOnce(); }
 async function initMapOnce() {
   const c = S.pos || LS.get('lastPos') || DEFAULT_CENTER;
-  if (CFG.naverKeyId && CFG.navMode === 'builtin') {
+  if (CFG.naverKeyId && (CFG.navMode === 'builtin' || CFG.mapEngine === 'naver')) {
     try { await loadNaver(CFG.naverKeyId); MV = NaverAdapter; MV.init($('#map'), c); }
-    catch (e) { console.warn(e); MV = null; toast('네이버 지도를 불러오지 못해 OpenStreetMap을 사용합니다.', 5000); }
+    catch (e) { console.warn(e); try { NaverAdapter.destroy(); } catch {} MV = null; toast('네이버 지도를 불러오지 못해 무료 지도를 사용해요.', 5000); }
   }
   if (!MV) { // 네이버풍 벡터 지도 → 안 되면(WebGL 없음 등) OpenStreetMap 그림 지도
     try { await loadMapLibre(); MV = GLAdapter; await MV.init($('#map'), c); }
@@ -1606,6 +1648,16 @@ async function initMapOnce() {
   }
   if (!MV) { await loadLeaflet(); MV = LeafletAdapter; MV.init($('#map'), c); }
   redrawMap();
+}
+async function switchToFree() { // 네이버 인증 실패 → 무료 벡터 지도(안 되면 OSM)
+  if (switching) return; switching = true;
+  let c = null; try { c = MV?.center(); } catch {}
+  c = c || S.pos || LS.get('lastPos') || DEFAULT_CENTER;
+  const old = MV; MV = null; try { old?.destroy(); } catch {}
+  $('#map').innerHTML = ''; $('#map').classList.remove('is-naver'); $('#fabTraffic').hidden = true; document.body.classList.remove('traffic-on');
+  try { await loadMapLibre(); MV = GLAdapter; await MV.init($('#map'), c); }
+  catch { try { GLAdapter.destroy(); } catch {} await loadLeaflet(); MV = LeafletAdapter; MV.init($('#map'), c); }
+  TB.drawn = false; redrawMap(); switching = false;
 }
 async function switchToLeaflet() {
   if (MV === LeafletAdapter || switching) return;
@@ -2307,7 +2359,7 @@ async function updateWeather(p) {
   finally { W.busy = false; }
 }
 function reverseGeocode(p) {
-  if (MV?.kind === 'naver' && window.naver?.maps?.Service?.reverseGeocode) {
+  if (false && MV?.kind === 'naver' && window.naver?.maps?.Service?.reverseGeocode) {
     return new Promise(res => {
       naver.maps.Service.reverseGeocode({ coords: new naver.maps.LatLng(p.lat, p.lng), orders: 'admcode' }, (status, r) => {
         const x = status === naver.maps.Service.Status.OK && r.v2?.results?.[0]?.region;
@@ -2976,7 +3028,7 @@ async function rerouteTrack(fix) {
   } catch (e) { console.warn('reroute', e); } finally { T.busy = false; }
 }
 /* ── 네이버 지도 길찾기 공유 링크 → 네이버 길찾기 엔진으로 같은 경로 ── */
-const NAVER_OPTS = { traoptimal: '실시간 최적 (추천)', trafast: '실시간 빠른길', tracomfort: '실시간 편한길 (큰길)', traavoidtoll: '무료 우선' };
+const NAVER_OPTS = { traoptimal: '실시간 최적 (추천)', trafast: '실시간 빠른길', tracomfort: '실시간 편한길 (큰길)' }; // 한 번에 최대 3개
 const proxy = () => (CFG.proxyUrl || '').replace(/\/+$/, '');
 async function routeNaverMulti(from, to, opts) {
   const u = `${proxy()}/route?start=${from.lng},${from.lat}&goal=${to.lng},${to.lat}&option=${opts.join(':')}`;
@@ -3261,6 +3313,7 @@ function setCfg(k, v) {
   if (k === 'headingUp' && MV) applyHeadingUp();
   if (k === 'trail' && !v) MV?.clearTrail?.();
   if (k === 'mapStyle') MV?.restyle?.();
+  if (k === 'mapEngine') { setTimeout(() => location.reload(), 150); return; }
   if (['tileOrder', 'tilesPos', 'funPic', 'szPic'].includes(k)) setTimeout(() => { if (headingUpActive()) applyHeadingUp(); else MV?.resize?.(); }, 150);
   if (k === 'turnByTurn') renderRouteChip();
   if (k === 'destSearch') $('#rowAutoNav').hidden = !v;
@@ -3315,7 +3368,7 @@ function openSettings() {
   const st = [];
   if (location.protocol === 'file:') st.push('<span style="color:#ff9f0a">⚠ PC 파일로 열려 있어요. https://jetbluejetyj.github.io/carplay/ 로 열어야 지도·Spotify가 동작합니다.</span>');
   st.push(`위치: <b>${S.realPos ? `확인됨 (오차 ±${Math.round(S.realPos.acc || 0)}m)` : '아직 없음'}</b>`);
-  st.push(`지도: <b>${MV?.kind === 'naver' ? '네이버 지도' : MV ? 'OpenStreetMap' : '사용 안 함'}</b>`);
+  st.push(`지도: <b>${MV?.kind === 'naver' ? '네이버 지도' : MV?.kind === 'gl' ? '무료 지도 (OpenFreeMap)' : MV ? 'OpenStreetMap' : '사용 안 함'}</b>`);
   if (CFG.navMode === 'builtin') st.push(`길찾기: <b>${CFG.proxyUrl ? '네이버 Directions' : 'OSRM (교통 미반영)'}</b>`);
   st.push(`Spotify: <b>${SP.token ? '연결됨' : '연결 안 됨'}</b>`);
   if (VP.h) st.push(`화면: <b>${VP.h}px</b> <span style="color:#636366">(화면 ${VP.scr} · 상단 ${VP.safeTop} · ${VP.cands.join('/')})</span>`);
